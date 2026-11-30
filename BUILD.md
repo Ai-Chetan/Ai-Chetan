@@ -13,7 +13,9 @@ Auto-generated, self-updating GitHub profile.
 ## How it works
 
 1. `config.json` is the single source of truth: username, stat options, social
-   URLs, tech-stack links, project cards (with optional per-card overrides).
+   URLs, and project cards (with optional per-card overrides). In both the README
+   and standalone SVG, the social cards link to their destinations, each featured
+   card opens its repository, and **View all** opens the user's repositories tab.
 2. Every 15 minutes (`7,22,37,52 * * * *`), on every push to `master`, or on
    demand via **Run workflow**, GitHub Actions runs `scripts/build.py`:
    - fetches repositories, stars, forks, contributions, per-repo metadata and
@@ -50,14 +52,13 @@ but keeps template values.
     "count_forks_in_stars": false,         // include fork stars in the total
     "stale_after_days": 90                 // push age after which a card reads "Stale"
   },
-  "site": { "portfolio_url": "...", "profile_svg_url": "..." },
+  "site": { "profile_svg_url": "..." },
   "views": {
     "enabled": true,
     "source": "https://komarev.com/ghpvc/?username=<user>",
     "label": "PROFILE VIEWS"
   },
   "socials": [ { "id": "linkedin", "label": "LinkedIn", "url": "..." } ],   // id: linkedin | email | portfolio | discord
-  "tech":    [ { "id": "python", "url": "..." } ],                          // id: python, js, cpp, react, next, tailwind, node, express, django, postgres, mongo, mysql, docker, aws, actions, git, vscode, figma
   "projects": [
     {
       "card": 1,
@@ -65,7 +66,7 @@ but keeps template values.
       "override": {                        // every field is optional
         "title": "...", "description": "...",
         "status": "active | wip | stale | archived",
-        "tags": ["Python", "FastAPI"], "url": "..."
+        "tags": ["Python", "FastAPI"], "url": "..." // defaults to the repo URL
       }
     }
   ]

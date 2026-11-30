@@ -431,7 +431,7 @@ def keep_gap(svg, left_box_id, right_box_id, gap=24.0):
 
 def set_attribute_on_id(svg, node_id, name, value):
     match = any_match(svg, node_id)
-    attrs = replace_attribute(match.group(2), name, escape_xml(value))
+    attrs = replace_attribute(match.group(2), name, escape_html_attr(value))
     return svg[: match.start(2)] + attrs + svg[match.end(2) :]
 
 
@@ -512,9 +512,9 @@ README_SCALE = 99.0  # img widths are percentages of the container; full row = 9
 #   row 1: hero (section 1)                    y 0-342     (h=342)
 #   row 2: social card strip (full card hits)  y 342-436   (h=94)
 #   row 3: tech stack + GitHub stats           y 436-884   (h=448)
-#   row 4: featured projects header + View all y 884-942   (h=58)
-#   row 5: 4 clickable featured project cards  y 942-1190  (h=248)
-#   row 6: contribute + behind the README      y 1190-1380 (h=190)
+#   row 4: featured projects header + View all y 884-948   (h=64)
+#   row 5: featured project cards              y 948-1185  (h=237)
+#   row 6: contribute + behind the README      y 1185-1380 (h=195)
 #   row 7: footer + profile views chip         y 1380-1510 (h=130)
 #
 # GitHub's Markdown sanitizer strips all inline `style="..."` attributes, so
@@ -523,57 +523,51 @@ README_SCALE = 99.0  # img widths are percentages of the container; full row = 9
 # on narrow viewports (~450px wide) every rendered image exceeds 24px and never
 # triggers white horizontal bars across the artwork.
 #
-# Keys:
-#   "P/L/E/D"     -> resolved from config.socials
-#   "REPOS"       -> https://github.com/<user>?tab=repositories
-#   "CARD1..CARD4"-> resolved from config.projects (override.url or repo URL)
-#   None          -> unlinked decorative slice
+# Slice keys match the SVG anchor ids; None keeps decorative areas inert.
 MOSAIC_ROWS = (
-    (0, 342, ((0, 1024, "P"),)),
+    (0, 342, ((0, 1024, None),)),
     (342, 94, (
-        (0, 261, "L"), (261, 247, "E"), (508, 251, "P"), (759, 265, "D"),
+        (0, 75, None), (75, 160, "social-linkedin"), (235, 66, None), (301, 194, "social-email"),
+        (495, 55, None), (550, 184, "social-portfolio"), (734, 49, None), (783, 185, "social-discord"),
+        (968, 56, None),
     )),
     (436, 448, ((0, 1024, None),)),
-    (884, 58, ((0, 880, None), (880, 144, "REPOS"))),
-    (942, 248, (
-        (0, 278, "CARD1"), (278, 238, "CARD2"),
-        (516, 240, "CARD3"), (756, 268, "CARD4"),
+    (884, 64, ((0, 892, None), (892, 92, "view-all-repositories"), (984, 40, None))),
+    (948, 237, (
+        (0, 45, None), (45, 226, "project-1-link"), (271, 14, None), (285, 224, "project-2-link"),
+        (509, 13, None), (522, 227, "project-3-link"), (749, 13, None), (762, 225, "project-4-link"),
+        (987, 37, None),
     )),
-    (1190, 190, ((0, 1024, None),)),
+    (1185, 195, ((0, 1024, None),)),
     (1380, 130, ((0, 1024, None),)),
 )
 
 
+def profile_links(cfg):
+    """Use the same destinations for the README slices and standalone SVG."""
+    links = {f"social-{s['id']}": (s['url'], s.get('label') or s['id'])
+             for s in cfg.get("socials", []) if s.get("id") and s.get("url")}
+    for project in cfg.get("projects", []):
+        repo = project["repo"]
+        override = project.get("override") or {}
+        links[f"project-{project['card']}-link"] = (
+            override.get("url") or f"https://github.com/{repo}",
+            override.get("title") or repo.split("/")[-1],
+        )
+    login = cfg.get("github", {}).get("user")
+    if login:
+        links["view-all-repositories"] = (f"https://github.com/{login}?tab=repositories", "View all repositories")
+    return links
+
+
 def generate_readme(cfg, profile_url):
-    socials = {s.get("id"): s for s in cfg.get("socials", []) if s.get("id")}
-    projects = {f"CARD{p['card']}": p for p in cfg.get("projects", []) if p.get("card")}
-    fallback = cfg.get("site", {}).get("portfolio_url", "")
-    login = cfg.get("github", {}).get("user", "")
-    repos_url = f"https://github.com/{login}?tab=repositories" if login else fallback
-
-    def link_for(key):
-        if key in ("L", "E", "D", "P"):
-            social_id = {"L": "linkedin", "E": "email", "D": "discord", "P": "portfolio"}[key]
-            return socials.get(social_id, {}).get("url", fallback)
-        if key == "REPOS":
-            return repos_url
-        if key in projects:
-            project = projects[key]
-            overrides = project.get("override") or {}
-            return overrides.get("url") or f"https://github.com/{project['repo']}"
-        return fallback
-
-    def alt_for(key):
-        if key in ("L", "E", "D", "P"):
-            social_id = {"L": "linkedin", "E": "email", "D": "discord", "P": "portfolio"}[key]
-            return socials.get(social_id, {}).get("label", "")
-        if key == "REPOS":
-            return "View all repositories"
-        if key in projects:
-            project = projects[key]
-            overrides = project.get("override") or {}
-            return overrides.get("title") or project["repo"].split("/")[-1]
-        return ""
+    links = profile_links(cfg)
+    section_alt = {
+        0: "Chetan Chaudhari, software developer",
+        436: "Tech stack and GitHub statistics",
+        884: "Featured projects",
+        1185: "This profile is one animated SVG. GitHub stats refresh every 15 minutes.",
+    }
 
     lines = ["<!-- AUTO-GENERATED by scripts/build.py -- edit config.json, not this file -->"]
     lines.append("<div>")
@@ -584,28 +578,21 @@ def generate_readme(cfg, profile_url):
         # proxy; scraping it in Actions reads the count without bumping it.
         # Placing a 1x1 pixel inline at the end of the 99%-wide footer row
         # triggers real visitor counts via Camo without adding a new line box.
-        # Wrapping in bare <a> suppresses GitHub's auto-link to the image URL.
-        views_pixel = f'<a><img src="{escape_html_attr(views_cfg["source"])}" width="1" height="1" alt="" align="top" /></a>'
+        views_pixel = f'<a id="views-pixel"><img src="{escape_html_attr(views_cfg["source"])}" width="1" height="1" alt="" align="top" /></a>'
 
     for index, (y, height, slices) in enumerate(MOSAIC_ROWS):
         row = []
-        for x, width, key in slices:
-            alt = alt_for(key)
-            if y == 1190:
-                alt = ("Inside this README: I built this entire profile from one animated SVG. "
-                       "Four project cards each link a slice to its repo. GitHub stats refresh every "
-                       "15 minutes. Sparks follow SVG paths without JavaScript.")
+        for x, width, link_id in slices:
+            url, alt = links.get(link_id, (None, section_alt.get(y, "") if x == 0 else ""))
             pct = f"{width / SVG_WIDTH * README_SCALE:.10g}".rstrip("0").rstrip(".")
             src = f"{escape_html_attr(profile_url)}#svgView(viewBox({x},{y},{width},{height}))"
             img = f'<img src="{src}" width="{pct}%" alt="{escape_html_attr(alt)}" align="top" />'
-            if key is None:
-                # GitHub auto-wraps every bare <img> in a link to its raw src
-                # URL unless it already has an <a> ancestor. An <a> with no
-                # href suppresses auto-linking and stays non-interactive.
-                row.append(f"<a>{img}</a>")
-                continue
-            url = escape_html_attr(link_for(key))
-            row.append(f'<a href="{url}" target="_blank" rel="noopener noreferrer">{img}</a>')
+            if url:
+                row.append(f'<a href="{escape_html_attr(url)}" target="_blank" rel="noopener noreferrer">{img}</a>')
+            else:
+                # GitHub discards a bare <a> and auto-links the image. An id
+                # preserves the anchor through sanitization; no href means no navigation.
+                row.append(f'<a id="slice-{x}-{y}">{img}</a>')
         if index == len(MOSAIC_ROWS) - 1 and views_pixel:
             row.append(views_pixel)
         lines.append("".join(row) + "<br>")
@@ -754,13 +741,7 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
             warnings.append(f"{label}: {error}")
             continue
 
-        # link href (both href and xlink:href)
-        url = overrides.get("url", f"https://github.com/{slug}")
-        svg = set_attribute_on_id(svg, f"project-{card}-link", "href", url)
-        svg = set_attribute_on_id(svg, f"project-{card}-link", "xlink:href", url)
-        # aria label
         title = overrides.get("title") or repo.get("name") or slug.split("/")[-1]
-        svg = set_attribute_on_id(svg, f"project-{card}-link", "aria-label", f"Open project: {title}")
 
         # description (greedy word-wrap into the card's 3 tspan lines)
         description = overrides.get("description") or repo.get("description") or "No description provided."
@@ -836,39 +817,14 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
         svg = put(f"project-{card}-updated", relative_time(pushed_at, now))
         svg = put(f"project-{card}-star-count", format_stars(repo["stargazers_count"]))
 
-    # ---- view all repositories link ----------------------------------
-    login = cfg.get("github", {}).get("user")
-    if login:
-        repos_url = f"https://github.com/{login}?tab=repositories"
+    # ---- navigation --------------------------------------------------
+    for link_id, (url, label) in profile_links(cfg).items():
         try:
-            svg = set_attribute_on_id(svg, "view-all-repositories", "href", repos_url)
-            svg = set_attribute_on_id(svg, "view-all-repositories", "xlink:href", repos_url)
+            svg = set_attribute_on_id(svg, link_id, "href", url)
+            svg = set_attribute_on_id(svg, link_id, "xlink:href", url)
+            svg = set_attribute_on_id(svg, link_id, "aria-label", label)
         except BuildError as error:
-            warnings.append(f"view-all-repositories: {error}")
-
-    # ---- social links ------------------------------------------------
-    for social in cfg.get("socials", []):
-        sid = social.get("id")
-        url = social.get("url")
-        if not sid or not url:
-            continue
-        try:
-            svg = set_attribute_on_id(svg, f"social-{sid}", "href", url)
-            svg = set_attribute_on_id(svg, f"social-{sid}", "xlink:href", url)
-        except BuildError as error:
-            warnings.append(f"social-{sid}: {error}")
-
-    # ---- tech stack links ---------------------------------------------
-    for tech in cfg.get("tech", []):
-        tid = tech.get("id")
-        url = tech.get("url")
-        if not tid or not url:
-            continue
-        try:
-            svg = set_attribute_on_id(svg, f"tech-{tid}", "href", url)
-            svg = set_attribute_on_id(svg, f"tech-{tid}", "xlink:href", url)
-        except BuildError as error:
-            warnings.append(f"tech-{tid}: {error}")
+            warnings.append(f"{link_id}: {error}")
 
     # ---- profile visit counter -----------------------------------------
     views = data.get("views")
@@ -887,20 +843,15 @@ def generate_svg(template, cfg, data, now, warnings, token=""):
         "stat-contributions", "stat-repositories", "stat-stars", "stat-forks",
         "stat-contributions-range",
         "stat-contributions-box", "stat-repositories-box", "stat-stars-box", "stat-forks-box",
-        "views-count", "view-all-repositories",
+        "views-count",
     ]
     for project in cfg.get("projects", []):
         c = project["card"]
         expected += [
             f"project-{c}-title", f"project-{c}-description", f"project-{c}-status",
-            f"project-{c}-updated", f"project-{c}-star-count", f"project-{c}-link",
+            f"project-{c}-updated", f"project-{c}-star-count",
         ]
-    for social in cfg.get("socials", []):
-        if social.get("id"):
-            expected.append(f"social-{social['id']}")
-    for tech in cfg.get("tech", []):
-        if tech.get("id"):
-            expected.append(f"tech-{tech['id']}")
+    expected.extend(profile_links(cfg))
     validate(svg, expected)
     return svg
 
