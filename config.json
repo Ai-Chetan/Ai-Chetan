@@ -44,9 +44,41 @@
     { "id": "figma", "url": "https://www.figma.com/" }
   ],
   "projects": [
-    { "card": 1, "repo": "Ai-Chetan/Project-DigitalTwin" },
-    { "card": 2, "repo": "Ai-Chetan/Aura-Music" },
-    { "card": 3, "repo": "Ai-Chetan/NexusGrid" },
-    { "card": 4, "repo": "Nischay-loq/DeployX" }
+    {
+      "card": 1,
+      "repo": "Ai-Chetan/Project-DigitalTwin",
+      "override": {
+        "title": "Doctor Twin",
+        "description": "AI clinical assistant simulating a doctor's consultation style for longitudinal care.",
+        "tags": ["Python", "Cypher", "TypeScript"]
+      }
+    },
+    {
+      "card": 2,
+      "repo": "Ai-Chetan/Aura-Music",
+      "override": {
+        "title": "Aura Music",
+        "description": "Private, on-device Android music player for saving, organizing, and streaming local audio.",
+        "tags": ["Kotlin", "Android", "Room"]
+      }
+    },
+    {
+      "card": 3,
+      "repo": "Ai-Chetan/NexusGrid",
+      "override": {
+        "title": "NexusGrid",
+        "description": "Full-stack system monitoring platform with real-time health checks and RBAC.",
+        "tags": ["TypeScript", "Python", "Django"]
+      }
+    },
+    {
+      "card": 4,
+      "repo": "Nischay-loq/DeployX",
+      "override": {
+        "title": "DeployX",
+        "description": "Automated bulk software deployment and management for Windows & Linux.",
+        "tags": ["Python", "JavaScript", "FastAPI"]
+      }
+    }
   ]
 }

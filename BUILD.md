@@ -83,17 +83,19 @@ but keeps template values.
 default). Each run scrapes the number out of the badge SVG and writes it into
 `#views-count` in the footer chip, alongside the `#views-beacon` pulse rings.
 
-It has to be baked in rather than embedded. `profile.svg` is loaded through
-`<img>`, and browsers refuse to load *any* external resource from inside an SVG
-used as an image, so a live badge `<image>` would render as nothing. The count
-therefore updates when the workflow runs -- every 15 minutes, same as the stats.
+Komarev only increments on requests coming through GitHub's Camo image proxy, so
+`scripts/build.py` also appends a 1x1 tracking `<img>` inline at the end of the
+footer row in `README.md`. Real profile visits trigger Camo to increment the
+counter without adding a line box, while the 15-minute Actions build reads the
+updated value with its own User-Agent (without inflating it) and bakes it into
+`profile.svg`.
 
 - A fetch failure is a warning, not an error: the template's value is kept and
   `--strict` does not fail on it, since a view count is not a primary stat.
 - The counter is comma-grouped and never rounded, and `#views-count` is
   `text-anchor="end"`, so 4 to 7 digits all stay flush right.
 - The chip occupies absolute y 1462-1496, entirely inside the last README slice
-  (1448-1510). Moving it across y=564 or y=626 (section-local) would split it
+  (1380-1510). Moving it across y=496 or y=626 (section-local) would split it
   across two slice images and cut it in half.
 
 ## Embedded artwork

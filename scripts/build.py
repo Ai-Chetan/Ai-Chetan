@@ -77,8 +77,10 @@ STATUS_MAP = {
 }
 STALE_AFTER_DAYS = 90
 
-# Per-card text origin (matches the template's existing tspan x values).
+# Per-card text origin (matches the template's existing tspan x values) and
+# right padding boundary inside each card's dark surface.
 ORIGIN_X = {"1": 63, "2": 301, "3": 537, "4": 777}
+CARD_RIGHT_X = {"1": 254, "2": 496, "3": 732, "4": 969}
 CARD_TEXT_WIDTH = 190.0
 
 
@@ -458,6 +460,21 @@ def wrap_lines(text, font_size, max_width, max_lines):
     return lines
 
 
+def fit_title(title, max_width, base_size=16.0, min_size=12.5):
+    """Shrink or truncate a bold card title so it never collides with the status pill."""
+    bold_factor = 1.08
+    size = base_size
+    while size >= min_size:
+        if text_width(title, size) * bold_factor <= max_width:
+            return title, size
+        size = round(size - 0.5, 1)
+    size = min_size
+    trimmed = title
+    while trimmed and text_width(trimmed + "…", size) * bold_factor > max_width:
+        trimmed = trimmed[:-1]
+    return (trimmed.rstrip() + "…" if trimmed else title[:1] + "…"), size
+
+
 def set_description(svg, node_id, text, x, line_height=15.0, max_width=194.0, max_lines=3, font_size=12.5):
     """Replace the tspans of a multi-line description <text> element."""
     match = single_match(
@@ -491,73 +508,93 @@ def validate(svg, expected_ids):
 SVG_WIDTH = 1024
 README_SCALE = 99.0  # img widths are percentages of the container; full row = 99%
 
-# Slice geometry mirrors profile.template.svg:
-#   row 1: hero (section 1)            y 0-342
-#   row 2: social icon strip           y 342-430  (icon slices around the
-#   row 3: tech stack + stats          y 430-1260  four social circles)
-#   rows 4-7: contact list rows        y 1260-1358
-#   rows 8-9: footer                   y 1358-1510
+# Slice geometry mirrors profile.template.svg (viewBox 0 0 1024 1510):
+#   row 1: hero (section 1)                    y 0-342     (h=342)
+#   row 2: social card strip (full card hits)  y 342-436   (h=94)
+#   row 3: tech stack + GitHub stats           y 436-884   (h=448)
+#   row 4: featured projects header + View all y 884-942   (h=58)
+#   row 5: 4 clickable featured project cards  y 942-1190  (h=248)
+#   row 6: contribute + connect headers        y 1190-1256 (h=66)
+#   row 7: connect 2x2 grid row 1 (D, L)       y 1256-1318 (h=62)
+#   row 8: connect 2x2 grid row 2 (E, P)       y 1318-1380 (h=62)
+#   row 9: footer + profile views chip         y 1380-1510 (h=130)
 #
-# The rows tile contiguously from 0 to the SVG's 1510 viewBox height. Rows 8 and
-# 9 must sum to 152 (90 + 62): the artwork is 1510 units tall, so anything less
-# leaves the bottom of the background image sliced off at the bottom of the
-# profile, and leaves a seam above the footer where the band is never drawn.
+# GitHub's Markdown sanitizer strips all inline `style="..."` attributes, so
+# every `<br>`-separated mosaic row sits inside GitHub's default 16px/1.5
+# (~24px) line box. Keeping every row >= 58 SVG units tall guarantees that even
+# on narrow viewports (~450px wide) every rendered image exceeds 24px and never
+# triggers white horizontal bars across the artwork.
 #
-# "P/L/E/D" are link keys resolved from config.socials at build time; None
-# renders an unlinked slice.
-#
-# Contact rows link only the "Link" affordance (text at x=869 plus the chevron
-# ending at x=959), mirroring how the social row is cut tight around each icon.
-# The wide empty margins either side of the panel (contour spans x 553-990) are
-# left unlinked instead of falling back to the portfolio URL.
-#
-# Do not try to dodge the line-box strut by making the contact rows taller
-# instead. The artwork leaves only ~11 units of slack between them, so moving a
-# boundary far enough to clear GitHub's ~24px strut would cut a row's own
-# artwork. generate_readme zeroes the strut on a wrapper div instead.
-CONTACT_LINK_SLICE = (866, 96)
+# Keys:
+#   "P/L/E/D"     -> resolved from config.socials
+#   "REPOS"       -> https://github.com/<user>?tab=repositories
+#   "CARD1..CARD4"-> resolved from config.projects (override.url or repo URL)
+#   None          -> unlinked decorative slice
 MOSAIC_ROWS = (
     (0, 342, ((0, 1024, "P"),)),
-    (342, 88, (
-        (0, 78, "P"), (78, 64, "L"), (142, 164, "P"), (306, 60, "E"),
-        (366, 187, "P"), (553, 66, "P"), (619, 165, "P"), (784, 64, "D"),
-        (848, 176, "P"),
+    (342, 94, (
+        (0, 261, "L"), (261, 247, "E"), (508, 251, "P"), (759, 265, "D"),
     )),
-    (430, 830, ((0, 1024, "P"),)),
-    (1260, 24, ((0, 866, None), (866, 96, "D"), (962, 62, None))),
-    (1284, 24, ((0, 866, None), (866, 96, "L"), (962, 62, None))),
-    (1308, 24, ((0, 866, None), (866, 96, "E"), (962, 62, None))),
-    (1332, 26, ((0, 866, None), (866, 96, "P"), (962, 62, None))),
-    (1358, 90, ((0, 1024, "P"),)),
-    (1448, 62, ((0, 1024, "P"),)),
+    (436, 448, ((0, 1024, None),)),
+    (884, 58, ((0, 880, None), (880, 144, "REPOS"))),
+    (942, 248, (
+        (0, 278, "CARD1"), (278, 238, "CARD2"),
+        (516, 240, "CARD3"), (756, 268, "CARD4"),
+    )),
+    (1190, 66, ((0, 1024, None),)),
+    (1256, 62, (
+        (0, 560, None), (560, 211, "D"), (771, 211, "L"), (982, 42, None),
+    )),
+    (1318, 62, (
+        (0, 560, None), (560, 211, "E"), (771, 211, "P"), (982, 42, None),
+    )),
+    (1380, 130, ((0, 1024, None),)),
 )
 
 
 def generate_readme(cfg, profile_url):
     socials = {s.get("id"): s for s in cfg.get("socials", []) if s.get("id")}
+    projects = {f"CARD{p['card']}": p for p in cfg.get("projects", []) if p.get("card")}
     fallback = cfg.get("site", {}).get("portfolio_url", "")
+    login = cfg.get("github", {}).get("user", "")
+    repos_url = f"https://github.com/{login}?tab=repositories" if login else fallback
 
     def link_for(key):
         if key in ("L", "E", "D", "P"):
             social_id = {"L": "linkedin", "E": "email", "D": "discord", "P": "portfolio"}[key]
             return socials.get(social_id, {}).get("url", fallback)
+        if key == "REPOS":
+            return repos_url
+        if key in projects:
+            project = projects[key]
+            overrides = project.get("override") or {}
+            return overrides.get("url") or f"https://github.com/{project['repo']}"
         return fallback
 
     def alt_for(key):
-        social_id = {"L": "linkedin", "E": "email", "D": "discord", "P": "portfolio"}.get(key)
-        return socials.get(social_id, {}).get("label", "") if social_id else ""
+        if key in ("L", "E", "D", "P"):
+            social_id = {"L": "linkedin", "E": "email", "D": "discord", "P": "portfolio"}[key]
+            return socials.get(social_id, {}).get("label", "")
+        if key == "REPOS":
+            return "View all repositories"
+        if key in projects:
+            project = projects[key]
+            overrides = project.get("override") or {}
+            return overrides.get("title") or project["repo"].split("/")[-1]
+        return ""
 
     lines = ["<!-- AUTO-GENERATED by scripts/build.py -- edit config.json, not this file -->"]
-    # Every mosaic row is its own line box, and a line box is never shorter than
-    # its block's font strut (GitHub renders READMEs at 16px/1.5, so ~24px). The
-    # four contact rows are only 24-26 svg units tall, which renders to ~13px once
-    # the viewport drops below ~1060px -- below the strut, the leftover shows
-    # through as a white bar across the row and the two panels get sliced. Zeroing
-    # the strut removes it. `font-size` is a second line of defence in case a
-    # renderer honours one property and not the other; there is no text in here
-    # for it to affect.
-    lines.append('<div style="line-height:0;font-size:0">')
-    for y, height, slices in MOSAIC_ROWS:
+    lines.append("<div>")
+    views_cfg = cfg.get("views") or {}
+    views_pixel = ""
+    if views_cfg.get("enabled", True) and views_cfg.get("source"):
+        # Komarev only increments when requested through GitHub's Camo image
+        # proxy; scraping it in Actions reads the count without bumping it.
+        # Placing a 1x1 pixel inline at the end of the 99%-wide footer row
+        # triggers real visitor counts via Camo without adding a new line box.
+        views_pixel = f'<img src="{escape_html_attr(views_cfg["source"])}" width="1" height="1" alt="" align="top" />'
+
+    for index, (y, height, slices) in enumerate(MOSAIC_ROWS):
         row = []
         for x, width, key in slices:
             alt = alt_for(key)
@@ -569,6 +606,8 @@ def generate_readme(cfg, profile_url):
                 continue
             url = escape_html_attr(link_for(key))
             row.append(f'<a href="{url}" target="_blank" rel="noopener noreferrer">{img}</a>')
+        if index == len(MOSAIC_ROWS) - 1 and views_pixel:
+            row.append(views_pixel)
         lines.append("".join(row) + "<br>")
     lines.append("</div>")
 
@@ -723,9 +762,6 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
         title = overrides.get("title") or repo.get("name") or slug.split("/")[-1]
         svg = set_attribute_on_id(svg, f"project-{card}-link", "aria-label", f"Open project: {title}")
 
-        # title
-        svg = put(f"project-{card}-title", title)
-
         # description (greedy word-wrap into the card's 3 tspan lines)
         description = overrides.get("description") or repo.get("description") or "No description provided."
         try:
@@ -744,19 +780,30 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
         else:
             status_text = "Active"
 
+        card_right = CARD_RIGHT_X[str(card)]
+        status_box_x = card_right - 50.0
         try:
             svg = set_text(svg, f"project-{card}-status", status_text)
             box = rect_match(svg, f"project-{card}-status-box")
             attrs = box.group(1)
-            box_x = float(attribute(attrs, "x", "0"))
-            width = max(40.0, round(18 + text_width(status_text, 9.5), 1))
-            svg = svg[: box.start(1)] + replace_attribute(attrs, "width", f"{width:g}") + svg[box.end(1) :]
+            width = max(44.0, round(18 + text_width(status_text, 9.5), 1))
+            status_box_x = round(card_right - width, 1)
+            attrs = replace_attribute(attrs, "x", f"{status_box_x:g}")
+            attrs = replace_attribute(attrs, "width", f"{width:g}")
+            svg = svg[: box.start(1)] + attrs + svg[box.end(1) :]
             status_match = text_match(svg, f"project-{card}-status")
             svg = svg[: status_match.start(1)] + replace_attribute(
-                status_match.group(1), "x", f"{box_x + width / 2:g}"
+                status_match.group(1), "x", f"{status_box_x + width / 2:g}"
             ) + svg[status_match.end(1) :]
         except BuildError as error:
             warnings.append(f"{label} status: {error}")
+
+        # title: fit inside the space left of the status pill so they never collide
+        available_title_width = max(60.0, status_box_x - 8.0 - ORIGIN_X[str(card)])
+        fitted_title, title_font_size = fit_title(title, available_title_width)
+        svg = put(f"project-{card}-title", fitted_title)
+        if title_font_size < 16.0:
+            svg = set_attribute_on_id(svg, f"project-{card}-title", "font-size", f"{title_font_size:g}")
 
         # tech tags: overrides win, else top languages from the repo
         tags = overrides.get("tags") or fetch_languages(slug, token)[:3]
@@ -768,6 +815,8 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
             pieces = []
             for tag in tags[:3]:
                 w = round(14 + text_width(tag, 9.5), 1)
+                if pieces and x + w > card_right + 2:
+                    break
                 cx = x + w / 2
                 pieces.append(
                     f'<rect x="{x:g}" y="246" width="{w:g}" height="20" rx="4" fill="url(#tag-surface)" stroke="#0a5a80" stroke-width=".6"/>'
@@ -787,17 +836,28 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
         svg = put(f"project-{card}-updated", relative_time(pushed_at, now))
         svg = put(f"project-{card}-star-count", format_stars(repo["stargazers_count"]))
 
-    # ---- social links ------------------------------------------------
+    # ---- view all repositories link ----------------------------------
+    login = cfg.get("github", {}).get("user")
+    if login:
+        repos_url = f"https://github.com/{login}?tab=repositories"
+        try:
+            svg = set_attribute_on_id(svg, "view-all-repositories", "href", repos_url)
+            svg = set_attribute_on_id(svg, "view-all-repositories", "xlink:href", repos_url)
+        except BuildError as error:
+            warnings.append(f"view-all-repositories: {error}")
+
+    # ---- social & contact links --------------------------------------
     for social in cfg.get("socials", []):
         sid = social.get("id")
         url = social.get("url")
         if not sid or not url:
             continue
-        try:
-            svg = set_attribute_on_id(svg, f"social-{sid}", "href", url)
-            svg = set_attribute_on_id(svg, f"social-{sid}", "xlink:href", url)
-        except BuildError as error:
-            warnings.append(f"social-{sid}: {error}")
+        for prefix in ("social", "contact"):
+            try:
+                svg = set_attribute_on_id(svg, f"{prefix}-{sid}", "href", url)
+                svg = set_attribute_on_id(svg, f"{prefix}-{sid}", "xlink:href", url)
+            except BuildError as error:
+                warnings.append(f"{prefix}-{sid}: {error}")
 
     # ---- tech stack links ---------------------------------------------
     for tech in cfg.get("tech", []):
@@ -828,7 +888,7 @@ def generate_svg(template, cfg, data, now, warnings, token=""):
         "stat-contributions", "stat-repositories", "stat-stars", "stat-forks",
         "stat-contributions-range",
         "stat-contributions-box", "stat-repositories-box", "stat-stars-box", "stat-forks-box",
-        "views-count",
+        "views-count", "view-all-repositories",
     ]
     for project in cfg.get("projects", []):
         c = project["card"]
@@ -839,6 +899,7 @@ def generate_svg(template, cfg, data, now, warnings, token=""):
     for social in cfg.get("socials", []):
         if social.get("id"):
             expected.append(f"social-{social['id']}")
+            expected.append(f"contact-{social['id']}")
     for tech in cfg.get("tech", []):
         if tech.get("id"):
             expected.append(f"tech-{tech['id']}")
