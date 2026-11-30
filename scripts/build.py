@@ -514,10 +514,8 @@ README_SCALE = 99.0  # img widths are percentages of the container; full row = 9
 #   row 3: tech stack + GitHub stats           y 436-884   (h=448)
 #   row 4: featured projects header + View all y 884-942   (h=58)
 #   row 5: 4 clickable featured project cards  y 942-1190  (h=248)
-#   row 6: contribute + connect headers        y 1190-1256 (h=66)
-#   row 7: connect 2x2 grid row 1 (D, L)       y 1256-1318 (h=62)
-#   row 8: connect 2x2 grid row 2 (E, P)       y 1318-1380 (h=62)
-#   row 9: footer + profile views chip         y 1380-1510 (h=130)
+#   row 6: contribute + behind the README      y 1190-1380 (h=190)
+#   row 7: footer + profile views chip         y 1380-1510 (h=130)
 #
 # GitHub's Markdown sanitizer strips all inline `style="..."` attributes, so
 # every `<br>`-separated mosaic row sits inside GitHub's default 16px/1.5
@@ -541,13 +539,7 @@ MOSAIC_ROWS = (
         (0, 278, "CARD1"), (278, 238, "CARD2"),
         (516, 240, "CARD3"), (756, 268, "CARD4"),
     )),
-    (1190, 66, ((0, 1024, None),)),
-    (1256, 62, (
-        (0, 560, None), (560, 211, "D"), (771, 211, "L"), (982, 42, None),
-    )),
-    (1318, 62, (
-        (0, 560, None), (560, 211, "E"), (771, 211, "P"), (982, 42, None),
-    )),
+    (1190, 190, ((0, 1024, None),)),
     (1380, 130, ((0, 1024, None),)),
 )
 
@@ -592,17 +584,25 @@ def generate_readme(cfg, profile_url):
         # proxy; scraping it in Actions reads the count without bumping it.
         # Placing a 1x1 pixel inline at the end of the 99%-wide footer row
         # triggers real visitor counts via Camo without adding a new line box.
-        views_pixel = f'<img src="{escape_html_attr(views_cfg["source"])}" width="1" height="1" alt="" align="top" />'
+        # Wrapping in bare <a> suppresses GitHub's auto-link to the image URL.
+        views_pixel = f'<a><img src="{escape_html_attr(views_cfg["source"])}" width="1" height="1" alt="" align="top" /></a>'
 
     for index, (y, height, slices) in enumerate(MOSAIC_ROWS):
         row = []
         for x, width, key in slices:
             alt = alt_for(key)
+            if y == 1190:
+                alt = ("Inside this README: I built this entire profile from one animated SVG. "
+                       "Four project cards each link a slice to its repo. GitHub stats refresh every "
+                       "15 minutes. Sparks follow SVG paths without JavaScript.")
             pct = f"{width / SVG_WIDTH * README_SCALE:.10g}".rstrip("0").rstrip(".")
             src = f"{escape_html_attr(profile_url)}#svgView(viewBox({x},{y},{width},{height}))"
             img = f'<img src="{src}" width="{pct}%" alt="{escape_html_attr(alt)}" align="top" />'
             if key is None:
-                row.append(img)
+                # GitHub auto-wraps every bare <img> in a link to its raw src
+                # URL unless it already has an <a> ancestor. An <a> with no
+                # href suppresses auto-linking and stays non-interactive.
+                row.append(f"<a>{img}</a>")
                 continue
             url = escape_html_attr(link_for(key))
             row.append(f'<a href="{url}" target="_blank" rel="noopener noreferrer">{img}</a>')
@@ -846,18 +846,17 @@ def apply_svg(svg, cfg, data, now, warnings, token=""):
         except BuildError as error:
             warnings.append(f"view-all-repositories: {error}")
 
-    # ---- social & contact links --------------------------------------
+    # ---- social links ------------------------------------------------
     for social in cfg.get("socials", []):
         sid = social.get("id")
         url = social.get("url")
         if not sid or not url:
             continue
-        for prefix in ("social", "contact"):
-            try:
-                svg = set_attribute_on_id(svg, f"{prefix}-{sid}", "href", url)
-                svg = set_attribute_on_id(svg, f"{prefix}-{sid}", "xlink:href", url)
-            except BuildError as error:
-                warnings.append(f"{prefix}-{sid}: {error}")
+        try:
+            svg = set_attribute_on_id(svg, f"social-{sid}", "href", url)
+            svg = set_attribute_on_id(svg, f"social-{sid}", "xlink:href", url)
+        except BuildError as error:
+            warnings.append(f"social-{sid}: {error}")
 
     # ---- tech stack links ---------------------------------------------
     for tech in cfg.get("tech", []):
@@ -899,7 +898,6 @@ def generate_svg(template, cfg, data, now, warnings, token=""):
     for social in cfg.get("socials", []):
         if social.get("id"):
             expected.append(f"social-{social['id']}")
-            expected.append(f"contact-{social['id']}")
     for tech in cfg.get("tech", []):
         if tech.get("id"):
             expected.append(f"tech-{tech['id']}")
